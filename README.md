@@ -43,61 +43,39 @@ This approach amplifies high-performing models while suppressing weaker ones, im
 
 ## ⚙️ Methodology Summary
 
-The pipeline follows a structured sequence:
+The pipeline follows a strict leakage-free sequence:
 
-1. Data preprocessing (mean imputation)
-2. WQI discretization into 5 classes
-3. Train-test split (stratified, 80/20)
-4. Feature selection (Random Forest, median threshold)
-5. Feature standardization (Z-score)
-6. SMOTE applied within cross-validation folds
-7. Model training:
-   - Random Forest  
-   - Gradient Boosting  
-   - AdaBoost  
-   - XGBoost  
-8. Hyperparameter tuning (Stratified K-Fold)
-9. AWE ensemble aggregation
-10. Evaluation using weighted metrics
+1. WQI discretization into 5 classes & label encoding
+2. Stratified train-test split (80/20, `random_state=42`)
+3. **In-pipeline preprocessing** (fit strictly on training data / each CV training fold):
+   - Mean imputation (`SimpleImputer`)
+   - Embedded feature selection (`SelectFromModel` with Random Forest, median threshold)
+   - Feature standardization (`StandardScaler`)
+   - Class imbalance resampling (`SMOTE`, inside training folds only)
+4. Model training & validation (K-Fold & Stratified K-Fold CV):
+   - Random Forest
+   - Gradient Boosting
+   - AdaBoost
+   - XGBoost
+5. Hyperparameter tuning across all 4 models (Stratified K-Fold CV)
+6. AWE-WQI ensemble aggregation using **CV-derived** squared weighted-F1 weights (no test-set leakage)
+7. Held-out test evaluation & artifact export (`outputs/`)
 
 ---
 
 ## 📁 Project Structure
 
+```text
 AWE-WQI-Water-Quality-Classifier/
-│
-├── water_ml.py # Complete ML pipeline (training, validation, ensemble)
-├── Results_MADE.csv # Dataset (295 samples, 9 features + WQI)
-├── requirements.txt # Python dependencies
-├── README.md # Project documentation
-│
-├── data_preprocessing/ # Logical stage
-│ ├── Missing value imputation (mean)
-│ ├── WQI classification (5 classes)
-│ └── Label encoding
-│
-├── feature_engineering/ # Logical stage
-│ ├── Feature selection (Random Forest)
-│ └── Feature scaling (StandardScaler)
-│
-├── validation/ # Logical stage
-│ ├── K-Fold cross-validation
-│ └── Stratified K-Fold
-│
-├── imbalance_handling/ # Logical stage
-│ └── SMOTE (inside pipeline)
-│
-├── models/ # Logical stage
-│ ├── Random Forest
-│ ├── Gradient Boosting
-│ ├── AdaBoost
-│ └── XGBoost
-│
-├── tuning/ # Logical stage
-│ └── Hyperparameter tuning
-│
-└── ensemble/
-└── AWE-WQI (Accuracy Weighted Ensemble)
+├── water_ml.py             # Leakage-free ML pipeline (training, CV, tuning, AWE-WQI)
+├── Results_MADE.csv        # Dataset (295 samples, 9 features + WQI)
+├── requirements.txt        # Python dependencies
+├── tests/
+│   └── test_pipeline.py    # Unit & end-to-end leakage/pipeline tests
+├── outputs/                # Generated plots & metrics_summary.json (gitignored)
+├── .gitignore
+└── README.md
+```
 
 ## 📂 Code & Data
 
@@ -114,28 +92,37 @@ Install dependencies:
 
 ```bash
 pip install -r requirements.txt
+```
 
-Run the pipeline:
+Run the pipeline (saves plots and `metrics_summary.json` to `outputs/`):
 
+```bash
 python water_ml.py
+```
+
+Run the test suite:
+
+```bash
+pytest -v
+```
 
 The script performs:
+- Leakage-free base model evaluation
+- K-Fold and Stratified K-Fold cross-validation
+- Stratified K-Fold hyperparameter tuning for all 4 classifiers
+- CV-weighted AWE-WQI ensemble evaluation on the held-out test set
+- Export of confusion matrix, feature importance, ROC curves, and `metrics_summary.json`
 
-Model training
-Cross-validation
-Hyperparameter tuning
-Ensemble evaluation
+## 📊 Evaluation Results (Leakage-Free Held-Out Test Set)
 
-📊 Evaluation Metrics
+| Metric | Score |
+|---|---|
+| Accuracy | 0.9831 |
+| Precision (weighted) | 0.9844 |
+| Recall (weighted) | 0.9831 |
+| F1 Score (weighted) | 0.9829 |
 
-Models are evaluated using:
-
-Accuracy
-Precision (weighted)
-Recall (weighted)
-F1 Score (weighted)
-
-Stratified K-Fold is used to ensure balanced class representation during validation.
+Stratified K-Fold CV is used for both hyperparameter tuning and AWE-WQI weight computation to prevent test-set leakage.
 
 🧪 Model Stack
 Model	Purpose
